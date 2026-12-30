@@ -15,20 +15,20 @@ FORMATOS_AUDIO = {".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".wav", ".webm"}
 
 
 class MidiaInvalida(Exception):
-    """O arquivo enviado não pode ser processado."""
+    """O arquivo não pode ser processado. Guarda a chave do texto em idiomas.py."""
 
 
 def preparar_imagem(dados: bytes) -> bytes:
     """Confere a imagem, reduz o tamanho e remove metadados, como a localização da foto."""
     if len(dados) > LIMITE_IMAGEM:
-        raise MidiaInvalida("A imagem passa de 10 MB.")
+        raise MidiaInvalida("imagem_grande")
     try:
         with Image.open(io.BytesIO(dados), formats=FORMATOS_IMAGEM) as original:
             if original.width * original.height > LIMITE_PIXELS:
-                raise MidiaInvalida("A imagem tem resolução alta demais.")
+                raise MidiaInvalida("imagem_resolucao")
             imagem = ImageOps.exif_transpose(original).convert("RGB")
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as erro:
-        raise MidiaInvalida("Envie uma imagem JPG, PNG ou WebP válida.") from erro
+        raise MidiaInvalida("imagem_invalida") from erro
     imagem.thumbnail((LADO_MAXIMO, LADO_MAXIMO))
     # Colar numa tela nova garante que nenhum metadado siga junto.
     limpa = Image.new("RGB", imagem.size)
@@ -42,11 +42,11 @@ def conferir_audio(dados: bytes, nome: str) -> str:
     """Confere o áudio e devolve um nome de arquivo seguro para enviar à API."""
     extensao = PurePath(nome).suffix.lower()
     if extensao not in FORMATOS_AUDIO:
-        raise MidiaInvalida("Envie o áudio em MP3, M4A, WAV ou WebM.")
+        raise MidiaInvalida("audio_formato")
     if not dados:
-        raise MidiaInvalida("O áudio está vazio.")
+        raise MidiaInvalida("audio_vazio")
     if len(dados) > LIMITE_AUDIO:
-        raise MidiaInvalida("O áudio passa de 20 MB.")
+        raise MidiaInvalida("audio_grande")
     return f"pergunta{extensao}"
 
 

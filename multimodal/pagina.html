@@ -15,6 +15,9 @@
   body { margin: 0; background: var(--fundo); color: var(--texto);
     font: 1rem/1.55 system-ui, sans-serif; }
   main { max-width: 62rem; margin: auto; padding: 2rem 1rem; display: grid; gap: 1.5rem; }
+  header { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: center; }
+  header div { display: flex; gap: .5rem; }
+  button[aria-pressed="true"] { background: var(--cor); color: var(--sobre-cor); }
   h1 { margin: 0; font-size: 1.75rem; }
   h2 { margin: 0 0 .5rem; font-size: 1.3rem; }
   .colunas { display: grid; gap: 1.5rem; align-items: start; }
@@ -39,17 +42,23 @@
 </head>
 <body>
 <main>
-  <h1>Envie uma foto e ouça a resposta</h1>
+  <header>
+    <h1 data-t="titulo">Envie uma foto e ouça a resposta</h1>
+    <div role="group" aria-label="Idioma / Language">
+      <button type="button" data-idioma="pt" lang="pt-BR">Português</button>
+      <button type="button" data-idioma="en" lang="en">English</button>
+    </div>
+  </header>
   <div class="colunas">
     <form id="formulario">
-      <label>Foto <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" required></label>
+      <label><span data-t="foto">Foto</span> <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" required></label>
       <img id="previa" alt="Prévia da foto escolhida" hidden>
-      <label>Pergunta (opcional)
+      <label><span data-t="pergunta">Pergunta (opcional)</span>
         <textarea name="pergunta" rows="3" maxlength="1000" placeholder="O que está escrito na placa?"></textarea>
       </label>
-      <button type="button" id="gravar">Gravar pergunta por voz</button>
+      <button type="button" id="gravar" data-t="gravar">Gravar pergunta por voz</button>
       <audio id="gravacao" controls hidden></audio>
-      <button class="principal" id="enviar">Analisar foto</button>
+      <button class="principal" id="enviar" data-t="enviar">Analisar foto</button>
       <p id="estado" role="status"></p>
     </form>
     <section id="resultado" hidden>
@@ -58,14 +67,62 @@
       <p id="objetos"></p>
       <p id="escrito"></p>
       <audio id="voz" controls hidden></audio>
-      <button type="button" id="ler" hidden>Ouvir com a voz do navegador</button>
+      <button type="button" id="ler" data-t="ler" hidden>Ouvir com a voz do navegador</button>
     </section>
   </div>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 const formulario = $("formulario");
-let gravador = null, fala = null, narracao = "", previa = null;
+let gravador = null, fala = null, narracao = "", lingua = "pt", previa = null;
+
+const TEXTOS = {
+  pt: {
+    pagina: "Foto, voz e texto", titulo: "Envie uma foto e ouça a resposta", foto: "Foto",
+    pergunta: "Pergunta (opcional)", exemplo: "O que está escrito na placa?",
+    gravar: "Gravar pergunta por voz", parar: "Parar gravação", regravar: "Gravar de novo",
+    enviar: "Analisar foto", ler: "Ouvir com a voz do navegador",
+    previa: "Prévia da foto escolhida", analisando: "Analisando a foto…",
+    microfone: "Não consegui usar o microfone. Libere o acesso ou escreva a pergunta.",
+    pare: "Pare a gravação antes de enviar.", falha: "Não consegui analisar a foto.",
+    conexao: "Sem conexão com o servidor.", objetos: "Na foto: ", escrito: "Texto: ",
+  },
+  en: {
+    pagina: "Photo, voice and text", titulo: "Upload a photo and hear the answer", foto: "Photo",
+    pergunta: "Question (optional)", exemplo: "What does the sign say?",
+    gravar: "Record a voice question", parar: "Stop recording", regravar: "Record again",
+    enviar: "Analyze photo", ler: "Listen with the browser voice",
+    previa: "Preview of the chosen photo", analisando: "Analyzing the photo…",
+    microfone: "The microphone is unavailable. Allow access or type the question.",
+    pare: "Stop the recording before sending.", falha: "The photo could not be analyzed.",
+    conexao: "No connection to the server.", objetos: "In the photo: ", escrito: "Text: ",
+  },
+};
+let idioma = "pt";
+const t = (chave) => TEXTOS[idioma][chave];
+
+function rotularGravacao() {
+  $("gravar").textContent = t(gravador?.state === "recording" ? "parar" : fala ? "regravar" : "gravar");
+}
+
+function trocarIdioma(novo) {
+  idioma = novo;
+  document.documentElement.lang = novo === "pt" ? "pt-BR" : "en";
+  document.title = t("pagina");
+  document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll("[data-idioma]").forEach((b) => {
+    b.setAttribute("aria-pressed", b.dataset.idioma === novo);
+  });
+  formulario.pergunta.placeholder = t("exemplo");
+  $("previa").alt = t("previa");
+  rotularGravacao();
+  avisar("");
+  try { localStorage.setItem("idioma", novo); } catch {}
+}
+
+document.querySelectorAll("[data-idioma]").forEach((b) => {
+  b.addEventListener("click", () => trocarIdioma(b.dataset.idioma));
+});
 
 function avisar(texto, erro = false) {
   $("estado").textContent = texto;
@@ -93,42 +150,46 @@ $("gravar").addEventListener("click", async () => {
       fala = new File(partes, tipo.includes("mp4") ? "fala.mp4" : "fala.webm", { type: tipo });
       $("gravacao").src = URL.createObjectURL(fala);
       $("gravacao").hidden = false;
-      $("gravar").textContent = "Gravar de novo";
+      rotularGravacao();
     };
     gravador.start();
-    $("gravar").textContent = "Parar gravação";
+    rotularGravacao();
     avisar("");
   } catch {
-    avisar("Não consegui usar o microfone. Libere o acesso ou escreva a pergunta.", true);
+    avisar(t("microfone"), true);
   }
 });
 
 $("ler").addEventListener("click", () => {
   const leitura = new SpeechSynthesisUtterance(narracao);
-  leitura.lang = "pt-BR";
+  leitura.lang = lingua === "pt" ? "pt-BR" : "en-US";
   speechSynthesis.cancel();
   speechSynthesis.speak(leitura);
 });
 
 formulario.addEventListener("submit", async (evento) => {
   evento.preventDefault();
-  if (gravador?.state === "recording") return avisar("Pare a gravação antes de enviar.", true);
+  if (gravador?.state === "recording") return avisar(t("pare"), true);
   const dados = new FormData(formulario);
   if (fala) dados.append("audio", fala);
+  const pedido = idioma;
+  dados.append("idioma", pedido);
   $("enviar").disabled = true;
-  avisar("Analisando a foto…");
+  avisar(t("analisando"));
   try {
     const resposta = await fetch("/analisar", { method: "POST", body: dados });
     const corpo = await resposta.json().catch(() => ({}));
     if (!resposta.ok) {
-      throw new Error(typeof corpo.detail === "string" ? corpo.detail : "Não consegui analisar a foto.");
+      throw new Error(typeof corpo.detail === "string" ? corpo.detail : t("falha"));
     }
     const { analise } = corpo;
     narracao = analise.narracao;
+    lingua = pedido;
+    $("resultado").lang = pedido === "pt" ? "pt-BR" : "en";
     $("titulo").textContent = analise.titulo;
     $("descricao").textContent = analise.descricao;
-    $("objetos").textContent = analise.objetos.length ? "Na foto: " + analise.objetos.join(", ") : "";
-    $("escrito").textContent = analise.texto_na_imagem ? "Texto: " + analise.texto_na_imagem : "";
+    $("objetos").textContent = analise.objetos.length ? TEXTOS[pedido].objetos + analise.objetos.join(", ") : "";
+    $("escrito").textContent = analise.texto_na_imagem ? TEXTOS[pedido].escrito + analise.texto_na_imagem : "";
     const temVoz = Boolean(corpo.audio_wav_base64);
     $("voz").hidden = !temVoz;
     if (temVoz) $("voz").src = "data:audio/wav;base64," + corpo.audio_wav_base64;
@@ -137,11 +198,16 @@ formulario.addEventListener("submit", async (evento) => {
     $("resultado").hidden = false;
     avisar(corpo.aviso || "");
   } catch (erro) {
-    avisar(erro instanceof TypeError ? "Sem conexão com o servidor." : erro.message, true);
+    avisar(erro instanceof TypeError ? t("conexao") : erro.message, true);
   } finally {
     $("enviar").disabled = false;
   }
 });
+
+let inicial = null;
+try { inicial = localStorage.getItem("idioma"); } catch {}
+if (!(inicial in TEXTOS)) inicial = navigator.language.startsWith("pt") ? "pt" : "en";
+trocarIdioma(inicial);
 </script>
 </body>
 </html>

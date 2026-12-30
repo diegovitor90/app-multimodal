@@ -10,9 +10,9 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from multimodal.app import criar_app
+from multimodal.idiomas import TEXTOS
 from multimodal.midia import LADO_MAXIMO, MidiaInvalida, preparar_imagem
 from multimodal.provedores import (
-    PERGUNTA_PADRAO,
     Analise,
     ProvedorDemonstracao,
     ProvedorOpenAI,
@@ -35,16 +35,16 @@ class Falso:
     def __init__(self, falha=None):
         self.falha, self.perguntas = falha, []
 
-    def transcrever(self, audio, nome):
+    def transcrever(self, audio, nome, idioma):
         return "o que é isso?"
 
-    def analisar(self, imagem, pergunta):
+    def analisar(self, imagem, pergunta, idioma):
         if self.falha == "analise":
             raise RuntimeError("segredo interno")
         self.perguntas.append(pergunta)
         return ANALISE
 
-    def narrar(self, texto):
+    def narrar(self, texto, idioma):
         if self.falha == "voz":
             raise RuntimeError("x")
         return b"RIFFvoz"
@@ -83,7 +83,7 @@ def test_texto_e_voz_viram_uma_pergunta():
 def test_sem_pergunta_usa_a_padrao():
     provedor = Falso()
     assert enviar(provedor).status_code == 200
-    assert provedor.perguntas == [PERGUNTA_PADRAO]
+    assert provedor.perguntas == [TEXTOS["pt"]["pergunta_padrao"]]
 
 
 def test_arquivos_recusados():
@@ -142,11 +142,32 @@ def test_narracao_junta_os_pedacos_em_wav():
         for p in (b"\x01\x00" * 100, b"\x02\x00" * 50)
     ]
     provedor, conexao = narrador([*partes, fim("completed")])
-    with wave.open(io.BytesIO(provedor.narrar("Olá"))) as som:
+    with wave.open(io.BytesIO(provedor.narrar("Olá", "pt"))) as som:
         assert (som.getframerate(), som.getnframes()) == (24_000, 150)
     assert conexao.pedidos[0]["input"][0]["content"][0]["text"] == "Olá"
 
 
 def test_narracao_incompleta_da_erro():
     with pytest.raises(RuntimeError):
-        narrador([fim("failed")])[0].narrar("Olá")
+        narrador([fim("failed")])[0].narrar("Olá", "pt")
+
+
+def test_idiomas_tem_os_mesmos_textos():
+    assert TEXTOS["pt"].keys() == TEXTOS["en"].keys()
+
+
+def test_tudo_em_ingles():
+    corpo = enviar(ProvedorDemonstracao(), idioma="en").json()
+    assert corpo["pergunta"] == "Describe what is in this photo."
+    assert corpo["analise"]["narracao"] == "A bright landscape photo, 64 by 48 pixels."
+    recusa = enviar(Falso(), {"foto": ("a.png", b"x")}, idioma="en")
+    assert recusa.json()["detail"] == "Upload a valid JPG, PNG or WebP image."
+    assert "narration" in enviar(Falso("voz"), idioma="en").json()["aviso"]
+    assert enviar(Falso(), idioma="fr").status_code == 422
+
+
+def test_narracao_em_ingles():
+    parte = SimpleNamespace(type="response.output_audio.delta", delta="AAA=")
+    provedor, conexao = narrador([parte, fim("completed")])
+    provedor.narrar("Hi", "en")
+    assert "in English" in conexao.pedidos[0]["instructions"]

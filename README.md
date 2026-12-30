@@ -1,5 +1,7 @@
 # Foto, voz e texto num só aplicativo
 
+[English](README.en.md) · **Português**
+
 Envie uma foto, pergunte por texto ou por voz e ouça a análise narrada em português.
 
 ```mermaid
@@ -22,6 +24,8 @@ uvicorn multimodal.app:app
 ```
 
 Abra `http://localhost:8000`. O microfone só funciona em `localhost` ou em HTTPS.
+
+A página abre no idioma do navegador e tem botões para trocar entre português e inglês. A transcrição, a análise e a narração seguem a escolha. Na API, use o campo `idioma` (`pt` ou `en`).
 
 **Sem chave**, o aplicativo roda em modo demonstração: mede tamanho e brilho da foto, mas não entende o conteúdo, e usa a voz do navegador.
 
