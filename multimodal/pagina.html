@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foto, voz e texto</title>
+<style>
+  :root { color-scheme: light dark; --fundo: #f5f6f4; --texto: #1c2420; --painel: #fff;
+    --linha: #cfd6d1; --cor: #17643f; --sobre-cor: #fff; --erro: #a3271c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fundo: #141a17; --texto: #e8ede9; --painel: #1d2521; --linha: #3a4640;
+      --cor: #7fd1a4; --sobre-cor: #10261a; --erro: #ff9d92; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--texto);
+    font: 1rem/1.55 system-ui, sans-serif; }
+  main { max-width: 62rem; margin: auto; padding: 2rem 1rem; display: grid; gap: 1.5rem; }
+  h1 { margin: 0; font-size: 1.75rem; }
+  h2 { margin: 0 0 .5rem; font-size: 1.3rem; }
+  .colunas { display: grid; gap: 1.5rem; align-items: start; }
+  @media (min-width: 48rem) { .colunas { grid-template-columns: 1fr 1fr; } }
+  form, section { background: var(--painel); border: 1px solid var(--linha);
+    border-radius: 10px; padding: 1.25rem; display: grid; gap: 1rem; }
+  label { font-weight: 600; display: grid; gap: .35rem; }
+  input, textarea { font: inherit; color: inherit; background: var(--fundo); width: 100%;
+    border: 1px solid var(--linha); border-radius: 6px; padding: .6rem; }
+  button { font: inherit; font-weight: 600; min-height: 44px; padding: .5rem 1rem;
+    border-radius: 6px; border: 1px solid var(--cor); color: var(--cor);
+    background: none; cursor: pointer; }
+  button.principal { background: var(--cor); color: var(--sobre-cor); }
+  button:disabled { opacity: .55; cursor: wait; }
+  :focus-visible { outline: 3px solid var(--cor); outline-offset: 2px; }
+  img, audio { max-width: 100%; border-radius: 6px; }
+  img { max-height: 20rem; }
+  p { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+  #estado.erro { color: var(--erro); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Envie uma foto e ouça a resposta</h1>
+  <div class="colunas">
+    <form id="formulario">
+      <label>Foto <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" required></label>
+      <img id="previa" alt="Prévia da foto escolhida" hidden>
+      <label>Pergunta (opcional)
+        <textarea name="pergunta" rows="3" maxlength="1000" placeholder="O que está escrito na placa?"></textarea>
+      </label>
+      <button type="button" id="gravar">Gravar pergunta por voz</button>
+      <audio id="gravacao" controls hidden></audio>
+      <button class="principal" id="enviar">Analisar foto</button>
+      <p id="estado" role="status"></p>
+    </form>
+    <section id="resultado" hidden>
+      <h2 id="titulo"></h2>
+      <p id="descricao"></p>
+      <p id="objetos"></p>
+      <p id="escrito"></p>
+      <audio id="voz" controls hidden></audio>
+      <button type="button" id="ler" hidden>Ouvir com a voz do navegador</button>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const formulario = $("formulario");
+let gravador = null, fala = null, narracao = "", previa = null;
+
+function avisar(texto, erro = false) {
+  $("estado").textContent = texto;
+  $("estado").classList.toggle("erro", erro);
+}
+
+formulario.foto.addEventListener("change", () => {
+  if (previa) URL.revokeObjectURL(previa);
+  const arquivo = formulario.foto.files[0];
+  previa = arquivo ? URL.createObjectURL(arquivo) : null;
+  $("previa").hidden = !arquivo;
+  if (previa) $("previa").src = previa;
+});
+
+$("gravar").addEventListener("click", async () => {
+  if (gravador?.state === "recording") return gravador.stop();
+  try {
+    const fluxo = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const partes = [];
+    gravador = new MediaRecorder(fluxo);
+    gravador.ondataavailable = (e) => partes.push(e.data);
+    gravador.onstop = () => {
+      fluxo.getTracks().forEach((t) => t.stop());
+      const tipo = gravador.mimeType || "audio/webm";
+      fala = new File(partes, tipo.includes("mp4") ? "fala.mp4" : "fala.webm", { type: tipo });
+      $("gravacao").src = URL.createObjectURL(fala);
+      $("gravacao").hidden = false;
+      $("gravar").textContent = "Gravar de novo";
+    };
+    gravador.start();
+    $("gravar").textContent = "Parar gravação";
+    avisar("");
+  } catch {
+    avisar("Não consegui usar o microfone. Libere o acesso ou escreva a pergunta.", true);
+  }
+});
+
+$("ler").addEventListener("click", () => {
+  const leitura = new SpeechSynthesisUtterance(narracao);
+  leitura.lang = "pt-BR";
+  speechSynthesis.cancel();
+  speechSynthesis.speak(leitura);
+});
+
+formulario.addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  if (gravador?.state === "recording") return avisar("Pare a gravação antes de enviar.", true);
+  const dados = new FormData(formulario);
+  if (fala) dados.append("audio", fala);
+  $("enviar").disabled = true;
+  avisar("Analisando a foto…");
+  try {
+    const resposta = await fetch("/analisar", { method: "POST", body: dados });
+    const corpo = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) {
+      throw new Error(typeof corpo.detail === "string" ? corpo.detail : "Não consegui analisar a foto.");
+    }
+    const { analise } = corpo;
+    narracao = analise.narracao;
+    $("titulo").textContent = analise.titulo;
+    $("descricao").textContent = analise.descricao;
+    $("objetos").textContent = analise.objetos.length ? "Na foto: " + analise.objetos.join(", ") : "";
+    $("escrito").textContent = analise.texto_na_imagem ? "Texto: " + analise.texto_na_imagem : "";
+    const temVoz = Boolean(corpo.audio_wav_base64);
+    $("voz").hidden = !temVoz;
+    if (temVoz) $("voz").src = "data:audio/wav;base64," + corpo.audio_wav_base64;
+    else $("voz").removeAttribute("src");
+    $("ler").hidden = temVoz || !("speechSynthesis" in window);
+    $("resultado").hidden = false;
+    avisar(corpo.aviso || "");
+  } catch (erro) {
+    avisar(erro instanceof TypeError ? "Sem conexão com o servidor." : erro.message, true);
+  } finally {
+    $("enviar").disabled = false;
+  }
+});
+</script>
+</body>
+</html>

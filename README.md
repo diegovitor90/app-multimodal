@@ -1,0 +1,56 @@
+# Foto, voz e texto num só aplicativo
+
+Envie uma foto, pergunte por texto ou por voz e ouça a análise narrada em português.
+
+```mermaid
+flowchart LR
+    F[Foto] --> V[Modelo de visão]
+    T[Texto] --> V
+    A[Voz] --> TR[Transcrição] --> V
+    V --> R[Análise estruturada] --> N[Narração]
+```
+
+## Como rodar
+
+Requer Python 3.11 ou mais novo.
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env    # coloque sua OPENAI_API_KEY
+uvicorn multimodal.app:app
+```
+
+Abra `http://localhost:8000`. O microfone só funciona em `localhost` ou em HTTPS.
+
+**Sem chave**, o aplicativo roda em modo demonstração: mede tamanho e brilho da foto, mas não entende o conteúdo, e usa a voz do navegador.
+
+## Modelos
+
+| Função | Modelo | Variável |
+| --- | --- | --- |
+| Visão | `gpt-6-luna` | `MODELO_VISAO` |
+| Transcrição | `gpt-transcribe` | `MODELO_TRANSCRICAO` |
+| Voz | `gpt-realtime-2.1-mini` | `MODELO_VOZ` |
+
+O projeto não usa `whisper-1` nem `tts-1`, porque a OpenAI marcou os dois para desligamento em 2027 ([lista oficial](https://developers.openai.com/api/docs/deprecations)).
+
+## Decisões de projeto
+
+- **Privacidade:** a foto é recodificada antes do envio, o que remove metadados como a localização. Nada é gravado em disco pelo aplicativo.
+- **Falha parcial:** se a narração falhar, a análise aparece mesmo assim e a voz do navegador assume.
+- **Resposta estruturada:** o modelo devolve campos definidos (título, descrição, objetos, texto na imagem e narração).
+
+## Testes
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Rodam sem internet e sem chave, com os modelos simulados.
+
+## Limitações
+
+- Não há login nem limite de uso. Antes de publicar na internet, adicione os dois, porque cada análise gasta créditos da sua conta.
+- A narração é gerada por IA e pode variar um pouco do texto.

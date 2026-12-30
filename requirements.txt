@@ -1,0 +1,6 @@
+openai[realtime]~=3.76
+fastapi~=0.170
+uvicorn~=0.58
+python-multipart>=0.0.37,<1
+pillow~=13.0
+python-dotenv~=1.2
