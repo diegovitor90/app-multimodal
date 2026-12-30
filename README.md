@@ -58,3 +58,7 @@ Rodam sem internet e sem chave, com os modelos simulados.
 
 - Não há login nem limite de uso. Antes de publicar na internet, adicione os dois, porque cada análise gasta créditos da sua conta.
 - A narração é gerada por IA e pode variar um pouco do texto.
+
+## Licença
+
+[MIT](LICENSE): você pode usar, modificar e distribuir o código, desde que mantenha o aviso de autoria.
