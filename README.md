@@ -54,6 +54,21 @@ pytest
 
 Rodam sem internet e sem chave, com os modelos simulados.
 
+## Segurança
+
+**Protegido**
+
+- **Arquivos:** a foto é validada, tem limite de tamanho e perde os metadados antes de ser enviada. O áudio tem limite de tamanho e de formato.
+- **Página:** as respostas do modelo entram como texto puro, então não conseguem executar código no navegador.
+- **Poucos poderes:** o modelo só descreve a foto. Ele não abre links nem executa código.
+- **Bibliotecas:** toda semana o GitHub procura falhas conhecidas e abre uma issue se achar alguma.
+
+**Risco que continua**
+
+- **Sem login nem limite de uso:** não o publique na internet assim, porque cada análise gasta créditos da sua conta.
+- **Prompt injection:** um texto escrito na foto pode influenciar a resposta, apesar da instrução para ignorá-lo.
+- **Dados enviados:** com a chave configurada, a foto e o áudio vão para a OpenAI. Evite documentos e imagens de outras pessoas sem autorização.
+
 ## Limitações
 
 - Não há login nem limite de uso. Antes de publicar na internet, adicione os dois, porque cada análise gasta créditos da sua conta.

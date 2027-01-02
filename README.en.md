@@ -54,6 +54,21 @@ pytest
 
 They need no internet and no key. The models are simulated.
 
+## Security
+
+**Protected**
+
+- **Files:** the photo is validated, size-limited and stripped of metadata before it is sent. Audio is limited by size and format.
+- **Page:** model answers are inserted as plain text, so they cannot run code in the browser.
+- **Few powers:** the model only describes the photo. It does not open links or run code.
+- **Libraries:** every week GitHub checks for known flaws and opens an issue if it finds any.
+
+**Remaining risk**
+
+- **No login or usage limit:** do not put it on the internet like this, because every analysis spends credits from your account.
+- **Prompt injection:** text written in the photo can influence the answer, despite the instruction to ignore it.
+- **Data sent out:** with a key set, the photo and audio go to OpenAI. Avoid documents and images of other people without permission.
+
 ## Limitations
 
 - There is no login or usage limit. Add both before putting it on the internet, because every analysis spends credits from your account.
